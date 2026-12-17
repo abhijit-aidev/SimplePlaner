@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simple Planner</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <header>
+    <h1>Simple Planner</h1>
+    <nav>
+      <button data-page="dashboard" class="active">Dashboard</button>
+      <button data-page="tasks">Tasks</button>
+      <button data-page="study">Study</button>
+      <button data-page="schedule">Schedule</button>
+    </nav>
+  </header>
+
+  <main>
+
+    <!-- Dashboard -->
+    <section class="page active" id="dashboard">
+      <h2 id="greeting"></h2>
+      <p class="small" id="todayDate"></p>
+
+      <div class="box stats">
+        <div class="stat"><strong id="statTotal">0</strong><span>Total tasks</span></div>
+        <div class="stat"><strong id="statDone">0</strong><span>Completed</span></div>
+        <div class="stat"><strong id="statPending">0</strong><span>Pending</span></div>
+        <div class="stat">
+          <strong id="statPercent">0%</strong><span>Productivity</span>
+          <div class="bar"><div id="statBar"></div></div>
+        </div>
+      </div>
+
+      <div class="box">
+        <h2>Today's schedule</h2>
+        <ul id="todayList"></ul>
+      </div>
+
+      <div class="box timer">
+        <h2>Focus timer</h2>
+        <div class="clock" id="clock">25:00</div>
+        <button id="startBtn">Start</button>
+        <button id="pauseBtn">Pause</button>
+        <button id="resetBtn">Reset</button>
+      </div>
+    </section>
+
+    <!-- Tasks -->
+    <section class="page" id="tasks">
+      <h2>Tasks</h2>
+      <div class="box">
+        <form id="taskForm">
+          <input type="text" id="taskTitle" placeholder="What do you need to do?">
+          <select id="taskPriority">
+            <option>High</option>
+            <option selected>Medium</option>
+            <option>Low</option>
+          </select>
+          <button class="add" type="submit">Add task</button>
+        </form>
+        <p class="error" id="taskError"></p>
+
+        <label class="small">Show: </label>
+        <select id="taskFilter">
+          <option value="all">All</option>
+          <option value="pending">Pending</option>
+          <option value="done">Completed</option>
+        </select>
+        <ul id="taskList"></ul>
+      </div>
+    </section>
+
+    <!-- Study planner -->
+    <section class="page" id="study">
+      <h2>Study planner</h2>
+      <div class="box">
+        <form id="studyForm">
+          <input type="text" id="studySubject" placeholder="Subject or topic">
+          <input type="date" id="studyDate">
+          <input type="number" id="studyMinutes" placeholder="Minutes" min="1" style="width:100px">
+          <button class="add" type="submit">Add session</button>
+        </form>
+        <p class="error" id="studyError"></p>
+        <ul id="studyListBox"></ul>
+        <p class="small" id="studyTotal"></p>
+      </div>
+    </section>
+
+    <!-- Schedule -->
+    <section class="page" id="schedule">
+      <h2>Schedule</h2>
+      <div class="box">
+        <form id="scheduleForm">
+          <input type="text" id="activityName" placeholder="Activity">
+          <input type="date" id="activityDate">
+          <input type="time" id="startTime">
+          <input type="time" id="endTime">
+          <button class="add" type="submit">Add activity</button>
+        </form>
+        <p class="error" id="scheduleError"></p>
+        <ul id="scheduleListBox"></ul>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    let tasks = JSON.parse(localStorage.getItem("tasks")) || [];
+    let studySessions = JSON.parse(localStorage.getItem("study")) || [];
+    let scheduleItems = JSON.parse(localStorage.getItem("schedule")) || [];
+
+    function saveData() {
+      localStorage.setItem("tasks", JSON.stringify(tasks));
+      localStorage.setItem("study", JSON.stringify(studySessions));
+      localStorage.setItem("schedule", JSON.stringify(scheduleItems));
+    }
+
+    function getToday() {
+      let now = new Date();
+      let month = String(now.getMonth() + 1).padStart(2, "0");
+      let day = String(now.getDate()).padStart(2, "0");
+      return now.getFullYear() + "-" + month + "-" + day;
+    }
+
+    // Page navigation
+    let navButtons = document.querySelectorAll("nav button");
+    let pages = document.querySelectorAll(".page");
+
+    for (let btn of navButtons) {
+      btn.onclick = function () {
+        for (let page of pages) {
+          page.classList.toggle("active", page.id === btn.dataset.page);
+        }
+        for (let b of navButtons) {
+          b.classList.toggle("active", b === btn);
+        }
+      };
+    }
+
+    // Tasks
+    function addTask(e) {
+      e.preventDefault();
+      let taskInput = document.getElementById("taskTitle");
+      let title = taskInput.value.trim();
+
+      if (title === "") {
+        document.getElementById("taskError").textContent = "Please type a task first.";
+        return;
+      }
+
+      tasks.push({
+        title: title,
+        priority: document.getElementById("taskPriority").value,
+        done: false
+      });
+
+      taskInput.value = "";
+      document.getElementById("taskError").textContent = "";
+      saveData();
+      showTasks();
+      updateDashboard();
+    }
+
+    function showTasks() {
+      let list = document.getElementById("taskList");
+      let filter = document.getElementById("taskFilter").value;
+      list.innerHTML = "";
+      let shown = 0;
+
+      for (let i = 0; i < tasks.length; i++) {
+        let task = tasks[i];
+        if (filter === "pending" && task.done) continue;
+        if (filter === "done" && !task.done) continue;
+        shown++;
+
+        let li = document.createElement("li");
+        if (task.done) li.className = "done";
+
+        let check = document.createElement("input");
+        check.type = "checkbox";
+        check.checked = task.done;
+        check.onchange = function () {
+          task.done = check.checked;
+          saveData();
+          showTasks();
+          updateDashboard();
+        };
+
+        let text = document.createElement("span");
+        text.className = "text";
+        text.textContent = task.title;
+
+        let priority = document.createElement("span");
+        priority.className = "small";
+        priority.textContent = task.priority;
+
+        let del = document.createElement("button");
+        del.className = "delete";
+        del.textContent = "Delete";
+        del.onclick = function () {
+          if (confirm('Delete "' + task.title + '"?')) {
+            tasks.splice(i, 1);
+            saveData();
+            showTasks();
+            updateDashboard();
+          }
+        };
+
+        li.append(check, text, priority, del);
+        list.appendChild(li);
+      }
+
+      if (shown === 0) {
+        let msg = tasks.length === 0 ? "No tasks yet. Add your first one above." : "No tasks match this filter.";
+        list.innerHTML = '<li class="small">' + msg + "</li>";
+      }
+    }
+
+    document.getElementById("taskForm").onsubmit = addTask;
+    document.getElementById("taskFilter").onchange = showTasks;
+
+    // Study planner
+    function addStudy(e) {
+      e.preventDefault();
+      let subject = document.getElementById("studySubject").value.trim();
+      let date = document.getElementById("studyDate").value;
+      let minutes = Number(document.getElementById("studyMinutes").value);
+      let error = document.getElementById("studyError");
+
+      if (subject === "") {
+        error.textContent = "Please enter a subject or topic.";
+        return;
+      }
+      if (date === "") {
+        error.textContent = "Please choose a date.";
+        return;
+      }
+      if (isNaN(minutes) || minutes <= 0) {
+        error.textContent = "Minutes must be a number greater than 0.";
+        return;
+      }
+
+      studySessions.push({ subject: subject, date: date, minutes: minutes });
+      studySessions.sort(function (a, b) {
+        return a.date.localeCompare(b.date);
+      });
+
+      document.getElementById("studySubject").value = "";
+      document.getElementById("studyMinutes").value = "";
+      error.textContent = "";
+      saveData();
+      showStudy();
+    }
+
+    function showStudy() {
+      let list = document.getElementById("studyListBox");
+      list.innerHTML = "";
+      let totalMinutes = 0;
+
+      for (let i = 0; i < studySessions.length; i++) {
+        let session = studySessions[i];
+        totalMinutes += session.minutes;
+
+        let li = document.createElement("li");
+        let text = document.createElement("div");
+        text.className = "text";
+        text.textContent = session.subject;
+
+        let info = document.createElement("div");
+        info.className = "small";
+        info.textContent = session.date + ", " + session.minutes + " min";
+        text.appendChild(info);
+
+        let del = document.createElement("button");
+        del.className = "delete";
+        del.textContent = "Delete";
+        del.onclick = function () {
+          if (confirm('Delete "' + session.subject + '"?')) {
+            studySessions.splice(i, 1);
+            saveData();
+            showStudy();
+          }
+        };
+
+        li.append(text, del);
+        list.appendChild(li);
+      }
+
+      if (studySessions.length === 0) {
+        list.innerHTML = '<li class="small">No study sessions yet. Plan one above.</li>';
+      }
+      document.getElementById("studyTotal").textContent = "Total planned: " + totalMinutes + " minutes";
+    }
+
+    document.getElementById("studyForm").onsubmit = addStudy;
+
+    // Schedule
+    function addSchedule(e) {
+      e.preventDefault();
+      let name = document.getElementById("activityName").value.trim();
+      let date = document.getElementById("activityDate").value;
+      let start = document.getElementById("startTime").value;
+      let end = document.getElementById("endTime").value;
+      let error = document.getElementById("scheduleError");
+
+      if (name === "") {
+        error.textContent = "Please enter an activity name.";
+        return;
+      }
+      if (date === "" || start === "" || end === "") {
+        error.textContent = "Please choose a date, a start time and an end time.";
+        return;
+      }
+      if (end <= start) {
+        error.textContent = "The end time must be after the start time.";
+        return;
+      }
+
+      scheduleItems.push({ name: name, date: date, start: start, end: end });
+      scheduleItems.sort(function (a, b) {
+        return (a.date + a.start).localeCompare(b.date + b.start);
+      });
+
+      document.getElementById("activityName").value = "";
+      error.textContent = "";
+      saveData();
+      showSchedule();
+      updateDashboard();
+    }
+
+    function showSchedule() {
+      let list = document.getElementById("scheduleListBox");
+      list.innerHTML = "";
+
+      for (let i = 0; i < scheduleItems.length; i++) {
+        let item = scheduleItems[i];
+
+        let li = document.createElement("li");
+        let text = document.createElement("div");
+        text.className = "text";
+        text.textContent = item.name;
+
+        let info = document.createElement("div");
+        info.className = "small";
+        info.textContent = item.date + ", " + item.start + " to " + item.end;
+        text.appendChild(info);
+
+        let del = document.createElement("button");
+        del.className = "delete";
+        del.textContent = "Delete";
+        del.onclick = function () {
+          if (confirm('Delete "' + item.name + '"?')) {
+            scheduleItems.splice(i, 1);
+            saveData();
+            showSchedule();
+            updateDashboard();
+          }
+        };
+
+        li.append(text, del);
+        list.appendChild(li);
+      }
+
+      if (scheduleItems.length === 0) {
+        list.innerHTML = '<li class="small">Nothing scheduled yet. Add an activity above.</li>';
+      }
+    }
+
+    document.getElementById("scheduleForm").onsubmit = addSchedule;
+
+    // Dashboard
+    function updateDashboard() {
+      let hour = new Date().getHours();
+      let greeting = "Good evening";
+      if (hour < 12) greeting = "Good morning";
+      else if (hour < 17) greeting = "Good afternoon";
+
+      document.getElementById("greeting").textContent = greeting;
+      document.getElementById("todayDate").textContent = new Date().toLocaleDateString("en-IN", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric"
+      });
+
+      let completedCount = 0;
+      for (let i = 0; i < tasks.length; i++) {
+        if (tasks[i].done) completedCount++;
+      }
+
+      let total = tasks.length;
+      let percent = total > 0 ? Math.round((completedCount / total) * 100) : 0;
+
+      document.getElementById("statTotal").textContent = total;
+      document.getElementById("statDone").textContent = completedCount;
+      document.getElementById("statPending").textContent = total - completedCount;
+      document.getElementById("statPercent").textContent = percent + "%";
+      document.getElementById("statBar").style.width = percent + "%";
+
+      let todayList = document.getElementById("todayList");
+      todayList.innerHTML = "";
+      let today = getToday();
+      let count = 0;
+
+      for (let i = 0; i < scheduleItems.length; i++) {
+        let item = scheduleItems[i];
+        if (item.date === today) {
+          count++;
+          let li = document.createElement("li");
+          li.textContent = item.start + " to " + item.end + "   " + item.name;
+          todayList.appendChild(li);
+        }
+      }
+
+      if (count === 0) {
+        todayList.innerHTML = '<li class="small">Nothing scheduled for today.</li>';
+      }
+    }
+
+    // Focus timer
+    let secondsLeft = 25 * 60;
+    let timerId = null;
+
+    function showTimer() {
+      let minutes = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
+      let seconds = String(secondsLeft % 60).padStart(2, "0");
+      document.getElementById("clock").textContent = minutes + ":" + seconds;
+    }
+
+    function pauseTimer() {
+      clearInterval(timerId);
+      timerId = null;
+    }
+
+    document.getElementById("startBtn").onclick = function () {
+      if (timerId !== null) return;
+      timerId = setInterval(function () {
+        secondsLeft--;
+        showTimer();
+        if (secondsLeft <= 0) {
+          pauseTimer();
+          secondsLeft = 25 * 60;
+          showTimer();
+          alert("Focus session finished. Take a short break!");
+        }
+      }, 1000);
+    };
+
+    document.getElementById("pauseBtn").onclick = pauseTimer;
+
+    document.getElementById("resetBtn").onclick = function () {
+      pauseTimer();
+      secondsLeft = 25 * 60;
+      showTimer();
+    };
+
+    document.getElementById("studyDate").value = getToday();
+    document.getElementById("activityDate").value = getToday();
+
+    updateDashboard();
+    showTasks();
+    showStudy();
+    showSchedule();
+    showTimer();
+  </script>
+</body>
+</html>
